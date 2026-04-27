@@ -53,7 +53,7 @@ Parce qu'on achète un actif et on en vend un autre simultanément, les risques 
 
 ```bash
 # 1. Cloner le repo
-git clone https://github.com/<ton-username>/pairs-trading-cointegration.git
+git clone https://github.com/<votre-username>/pairs-trading-cointegration.git
 cd pairs-trading-cointegration
 
 # 2. Installer les dépendances
@@ -63,21 +63,21 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Le dashboard s'ouvre automatiquement dans ton navigateur (par défaut `http://localhost:8501`).
+Le dashboard s'ouvre automatiquement dans votre navigateur (par défaut `http://localhost:8501`).
 
 ---
 
 ## Utilisation
 
-1. **Choisir une paire** : entre deux tickers manuellement (ex: `V` / `MA`) ou clique sur une paire suggérée
-2. **Régler les paramètres** dans la sidebar :
+1. **Choisissez une paire** : entrez deux tickers manuellement (ex: `V` / `MA`) ou cliquez sur une paire suggérée
+2. **Réglez les paramètres** dans la sidebar :
    - Période de données (3y, 5y, 10y, 15y, 20y, max)
    - Seuils d'entrée / sortie du z-score
    - Fenêtre rolling
    - Coûts de transaction
-3. **Cliquer sur Analyser** : le dashboard affiche le test de cointégration, les graphiques, le backtest et le log des trades
+3. **Cliquez sur Analyser** : le dashboard affiche le test de cointégration, les graphiques, le backtest et le log des trades
 
-> N'hésite pas à tester différentes paires et à jouer avec les paramètres pour voir comment ils impactent les performances.
+> N'hésitez pas à tester différentes paires et à jouer avec les paramètres pour voir comment ils impactent les performances.
 
 ---
 
@@ -89,86 +89,112 @@ Le pipeline complet : **Data → Cointégration → Signaux → Backtest**
 
 On modélise la relation entre les deux prix :
 
-$$Price_A(t) = \alpha + \beta \times Price_B(t) + \varepsilon(t)$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;Price_A(t)=\alpha+\beta\times&space;Price_B(t)+\varepsilon(t)" alt="OLS regression">
+</p>
 
-- $\alpha$ : intercept de la régression
-- $\beta$ : coefficient de hedge (hedge ratio) — combien d'unités de B couvrent une unité de A
-- $\varepsilon(t)$ : résidus de la régression
+- **α** : intercept de la régression
+- **β** : coefficient de hedge (hedge ratio) — combien d'unités de B couvrent une unité de A
+- **ε(t)** : résidus de la régression
 
 ### 2. Test de cointégration (Engle-Granger / ADF)
 
-On teste si les résidus $\varepsilon(t)$ sont stationnaires via le test Augmented Dickey-Fuller :
+On teste si les résidus ε(t) sont stationnaires via le test Augmented Dickey-Fuller :
 
-$$\Delta\varepsilon(t) = \gamma \cdot \varepsilon(t-1) + \sum_{i=1}^{p} \delta_i \Delta\varepsilon(t-i) + \eta(t)$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;\Delta\varepsilon(t)=\gamma\cdot\varepsilon(t-1)+\sum_{i=1}^{p}\delta_i\Delta\varepsilon(t-i)+\eta(t)" alt="ADF test">
+</p>
 
-- $H_0$ : $\gamma = 0$ → racine unitaire → **non cointégré**
-- $H_1$ : $\gamma < 0$ → stationnarité → **cointégré**
-- Si **p-value < 0.05**, on rejette $H_0$ → la paire est cointégrée
+- **H₀** : γ = 0 → racine unitaire → **non cointégré**
+- **H₁** : γ < 0 → stationnarité → **cointégré**
+- Si **p-value < 0.05**, on rejette H₀ → la paire est cointégrée
 
 ### 3. Spread
 
-$$\text{spread}(t) = Price_A(t) - \beta \times Price_B(t)$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;\text{spread}(t)=Price_A(t)-\beta\times&space;Price_B(t)" alt="Spread">
+</p>
 
 Si la paire est cointégrée, ce spread est stationnaire et oscille autour d'une moyenne stable.
 
 ### 4. Z-Score rolling
 
-$$z(t) = \frac{\text{spread}(t) - \mu(t)}{\sigma(t)}$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;z(t)=\frac{\text{spread}(t)-\mu(t)}{\sigma(t)}" alt="Z-score">
+</p>
 
-Où $\mu(t)$ et $\sigma(t)$ sont la moyenne et l'écart-type glissants sur une fenêtre de 60 jours par défaut.
+Où μ(t) et σ(t) sont la moyenne et l'écart-type glissants sur une fenêtre de 60 jours par défaut.
 
 ### 5. Règles de trading
 
 | Condition | Action |
 |-----------|--------|
-| $z < -2.0$ | **Long spread** : acheter A, shorter B |
-| $z > +2.0$ | **Short spread** : shorter A, acheter B |
-| $\|z\| < 0.5$ | **Exit** : fermer la position |
-| $\|z\| > 3.5$ | **Stop loss** : couper les pertes |
+| `z < -2.0` | **Long spread** : acheter A, shorter B |
+| `z > +2.0` | **Short spread** : shorter A, acheter B |
+| `|z| < 0.5` | **Exit** : fermer la position |
+| `|z| > 3.5` | **Stop loss** : couper les pertes |
 
 ### 6. P&L quotidien
 
-$$PnL(t) = \text{position}(t-1) \times \Delta\text{spread}(t) - \text{frais}(t)$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;PnL(t)=\text{position}(t-1)\times\Delta\text{spread}(t)-\text{frais}(t)" alt="PnL quotidien">
+</p>
 
-$$\text{frais}(t) = |\Delta \text{position}(t)| \times \big(Price_A(t) + \beta \times Price_B(t)\big) \times c$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;\text{frais}(t)=|\Delta\text{position}(t)|\times(Price_A(t)+\beta\times&space;Price_B(t))\times&space;c" alt="Frais">
+</p>
 
-Où $c$ est le taux de frais de transaction (défaut : 0.1%).
+Où **c** est le taux de frais de transaction (défaut : 0.1%).
 
 ### 7. Courbe d'equity
 
-$$\text{equity}(t) = \sum_{i=1}^{t} PnL(i)$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;\text{equity}(t)=\sum_{i=1}^{t}PnL(i)" alt="Equity">
+</p>
 
 ### 8. Métriques de performance
 
 **Prix normalisés (base 100)** :
 
-$$P_{norm}(t) = \frac{P(t)}{P(0)} \times 100$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;P_{norm}(t)=\frac{P(t)}{P(0)}\times&space;100" alt="Prix normalisés">
+</p>
 
 **Rendement total** :
 
-$$R_{total} = \frac{\text{equity}_{final}}{\bar{V}_{notionnelle}} \times 100$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;R_{total}=\frac{\text{equity}_{final}}{\bar{V}_{notionnelle}}\times&space;100" alt="Rendement total">
+</p>
 
 **Sharpe Ratio (annualisé)** :
 
-$$Sharpe = \frac{\mu_{daily}}{\sigma_{daily}} \times \sqrt{252}$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;Sharpe=\frac{\mu_{daily}}{\sigma_{daily}}\times\sqrt{252}" alt="Sharpe">
+</p>
 
 **Max Drawdown** :
 
-$$MaxDD = \min_t \left( \text{equity}(t) - \max_{i \leq t} \text{equity}(i) \right)$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;MaxDD=\min_t\left(\text{equity}(t)-\max_{i\leq&space;t}\text{equity}(i)\right)" alt="Max Drawdown">
+</p>
 
 **Win Rate** :
 
-$$WinRate = \frac{\text{trades gagnants}}{\text{trades totaux}} \times 100$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;WinRate=\frac{\text{trades&space;gagnants}}{\text{trades&space;totaux}}\times&space;100" alt="Win Rate">
+</p>
 
 **Profit Factor** :
 
-$$PF = \frac{\sum \text{gains bruts}}{\sum \text{pertes brutes}}$$
+<p align="center">
+  <img src="https://latex.codecogs.com/svg.image?\dpi{150}\bg_white&space;PF=\frac{\sum\text{gains&space;bruts}}{\sum\text{pertes&space;brutes}}" alt="Profit Factor">
+</p>
 
 ---
 
 ## Résultats
 
-> **À toi de jouer.** Lance le dashboard et teste différentes paires pour découvrir lesquelles sont cointégrées et comment la stratégie performe. Les paires suggérées (V/MA, MCD/YUM, PG/CL) sont de bons points de départ.
+> **À vous de jouer.** Lancez le dashboard et testez différentes paires pour découvrir lesquelles sont cointégrées et comment la stratégie performe. Les paires suggérées (V/MA, MCD/YUM, PG/CL) sont de bons points de départ.
 
 *Screenshots à venir.*
 
@@ -181,14 +207,14 @@ Ce projet est volontairement simplifié pour rester pédagogique. Plusieurs limi
 ### Limites méthodologiques
 
 - **Overfitting des paramètres** : les seuils (entry = 2.0, exit = 0.5, stop loss = 3.5) et la fenêtre rolling (60 jours) sont fixés arbitrairement. Optimiser ces paramètres sur les données historiques peut donner d'excellents résultats *a posteriori*, mais sans garantie qu'ils tiennent à l'avenir.
-- **Look-ahead bias** : le coefficient $\beta$ est calculé sur **l'ensemble** de la période (in-sample), pas en rolling. Une vraie stratégie devrait recalculer $\beta$ uniquement sur les données disponibles à chaque instant $t$.
+- **Look-ahead bias** : le coefficient β est calculé sur **l'ensemble** de la période (in-sample), pas en rolling. Une vraie stratégie devrait recalculer β uniquement sur les données disponibles à chaque instant t.
 - **Cointégration instable** : la relation de cointégration n'est **pas stable dans le temps**. Une paire cointégrée sur 10 ans peut ne plus l'être sur les 2 dernières années (cf. KO/PEP). En production, il faudrait re-tester la cointégration régulièrement.
 - **Hypothèse de linéarité** : la régression OLS suppose une relation linéaire entre les deux actifs. Cette hypothèse peut être trop forte selon les périodes ou les régimes de marché.
 
 ### Limites de modélisation
 
 - **Coûts de transaction simplifiés** : on applique un coût proportionnel uniforme. En réalité, il faudrait modéliser le **bid-ask spread**, le **slippage** (impact de marché) et les **frais d'emprunt** pour le short selling.
-- **Position sizing fixe** : le backtest trade toujours **1 action de A + $\beta$ actions de B**, sans gestion dynamique du capital ni effet de levier réaliste.
+- **Position sizing fixe** : le backtest trade toujours **1 action de A + β actions de B**, sans gestion dynamique du capital ni effet de levier réaliste.
 - **Pas de short borrowing fees** : shorter une action coûte de l'argent en pratique (frais d'emprunt). Ce n'est pas modélisé.
 - **Données journalières uniquement** : la stratégie pourrait être plus performante en intraday, mais ça demande des données et une infrastructure différentes.
 
@@ -200,7 +226,7 @@ Ce projet est volontairement simplifié pour rester pédagogique. Plusieurs limi
 ### Pour aller plus loin
 
 Améliorations possibles dans une v2 :
-- $\beta$ recalculé en rolling (Kalman filter par exemple)
+- β recalculé en rolling (Kalman filter par exemple)
 - Optimisation des paramètres en walk-forward (out-of-sample)
 - Capital initial paramétrable et position sizing dynamique
 - Test d'autres méthodes de cointégration (Johansen, multi-actifs)
@@ -230,4 +256,3 @@ pairs-trading-cointegration/
 ## Disclaimer
 
 Ce projet est réalisé à but **éducatif uniquement**. Il ne constitue pas un conseil en investissement. Les performances passées ne préjugent pas des performances futures.
-x
